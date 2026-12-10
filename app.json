@@ -1,0 +1,56 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 20250,
+    "appName": "omniwatch",
+    "appType": "app",
+    "version": {
+      "code": 1,
+      "name": "0.1.0"
+    },
+    "icon": "icon.png",
+    "vender": "omniwatch",
+    "description": "Simulador de dispositivo de transformação"
+  },
+  "permissions": [
+    "device:os.local_storage"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "3.0.0",
+      "minVersion": "3.0"
+    }
+  },
+  "targets": {
+    "bip6": {
+      "module": {
+        "page": {
+          "pages": [
+            "page/home/index.page",
+            "page/selector/index.page",
+            "page/active/index.page",
+            "page/settings/index.page"
+          ]
+        }
+      },
+      "designWidth": 390,
+      "platforms": [
+        {
+          "st": "s",
+          "dw": 390
+        }
+      ]
+    }
+  },
+  "i18n": {
+    "pt-BR": {
+      "appName": "omniwatch"
+    },
+    "en-US": {
+      "appName": "omniwatch"
+    }
+  },
+  "defaultLanguage": "en-US",
+  "debug": false
+}
