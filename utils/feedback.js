@@ -5,18 +5,16 @@ import {
   VIBRATOR_SCENE_SHORT_STRONG,
   VIBRATOR_SCENE_STRONG_REMINDER
 } from '@zos/sensor'
-import { getSettings } from './settings'
 
 const vibrator = new Vibrator()
 
 function vibrate(mode) {
-  if (!getSettings().vibration) return
   try {
     vibrator.stop()
     vibrator.setMode(mode)
     vibrator.start()
   } catch (e) {
-    // simulador pode não ter vibração
+    // Alguns simuladores não implementam vibração.
   }
 }
 

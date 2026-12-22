@@ -1,46 +1,56 @@
-# omniwatch
+# OmniWatch — Amazfit Bip 6
 
-Simulador de dispositivo de transformação para o **Amazfit Bip 6** (Zepp OS 5, tela 390×450).
+Aplicativo Zepp OS interativo para o Amazfit Bip 6, limitado ao modo Protótipo.
+
+## Mostrador Omnitrix em standby
+
+Ao abrir o app, a primeira tela é o **Omnitrix em standby**: a ampulheta verde sobre fundo cinza liso, sem alien. Um toque abre a escolha, com o losango verde e a silhueta do alien.
+
+A tela usa 390 × 450 px. A arte é uma composição completa; não é uma watchface do sistema do Bip 6. É o mostrador do próprio Omnitrix dentro do app.
+
+## Controles
+
+- Tocar na ampulheta abre a escolha do alien; após 15 segundos sem interação, ela volta ao standby.
+- A ampulheta se abre até virar o losango; ao voltar ao standby, o losango se fecha.
+- Na escolha, deslizar para esquerda/direita troca a silhueta mantendo o mesmo mostrador.
+- Na escolha, tocar no mostrador inicia a transformação (2 minutos): clarão verde, silhueta do alien sorteado por cerca de 1 segundo, depois clarão branco, losango todo branco e tela acesa.
+- O losango pisca em vermelho nos últimos 10 segundos.
+- Dois toques durante a transformação cancelam e voltam ao standby.
+- Ao terminar, o losango fica vermelho por 30 segundos (recarga); depois um clarão verde devolve o standby.
+- O modo Protótipo mantém 25% de chance de falha na seleção.
+- Não há botões, nomes, números ou menus; o estado é indicado só por cor e clarão.
+
+## Artes dos aliens
+
+O script baixa as dez silhuetas e compõe cada uma dentro do mesmo mostrador: fundo cinza liso e losango geométrico verde. As dez imagens finais são arquivos 390 × 450 independentes, prontos para uso local pelo app.
+
+```bash
+python3 -m pip install Pillow numpy
+python3 tools/download_assets.py
+```
+
+O script sobrescreve as imagens por padrão. Para manter arquivos já existentes:
+
+```bash
+python3 tools/download_assets.py --skip-existing
+```
+
+Para testar uma arte local:
+
+```bash
+python3 tools/download_assets.py --input /caminho/alien.png --output preview_omnitrix_standby.png
+```
+
+Todas as imagens já estão no projeto; o script só é necessário para refazê-las.
 
 ## Rodar
 
 ```bash
-zeus dev       # abre no simulador (precisa do Zepp OS Simulator instalado)
-zeus preview   # gera QR code para instalar no relógio (app Zepp > Perfil > Bip 6 > modo desenvolvedor)
-zeus build     # gera o pacote .zab em dist/
+zeus dev       # abre no simulador (o Zepp OS Simulator precisa estar aberto)
+zeus preview   # gera o QR code para instalar no relógio pelo app Zepp
+zeus build     # gera o pacote em dist/
 ```
 
-## Trocar as formas e imagens
+### Prévia
 
-1. Coloque seus PNGs (200×200, fundo transparente) em `assets/bip6.s/forms/`.
-2. Edite `config/forms.js`: nome, imagem e, se quiser, `timer` em segundos por forma.
-3. Para regenerar os placeholders: `python3 tools/make_placeholders.py --force`.
-
-## Trocar o visual (skin)
-
-Todo o visual vem de imagens em `assets/bip6.s/skin/`, e as posições ficam em `config/skin.js`.
-
-| Arquivo | Tamanho | Uso |
-|---|---|---|
-| `skin/home_bg.png` | 390×450 | tela inicial |
-| `skin/home_recharge_bg.png` | 390×450 | tela inicial durante a recarga |
-| `skin/selector_bg.png` | 390×450 | seletor de formas |
-| `skin/active_bg.png` | 390×450 | tela transformado |
-| `skin/transform/frame_00.png` … | 390×450 | animação de transformação (quantidade e fps em `config/skin.js`) |
-
-Os placeholders são moldes: as linhas tracejadas mostram onde o app desenha a forma,
-os textos e a área de toque, com posição e tamanho. Para regenerar: `python3 tools/make_skin_placeholders.py --force`.
-
-Se sua arte já tiver as setas desenhadas, use `arrows.show: false`; se já tiver o anel, use `ring.show: false`.
-
-## Como funciona
-
-- **Início:** relógio e dispositivo. Toque no dispositivo para abrir o seletor.
-- **Seletor:** deslize para os lados, toque nas setas ou use os botões para trocar de forma.
-- **Modos (em Ajustes):**
-  - *Protótipo*: toque para transformar; 25% de chance de sair outra forma.
-  - *Recalibrado*: toque para transformar, sempre sai a forma escolhida.
-  - *Completo*: segure para transformar; sem limite de tempo.
-- **Transformado:** contagem regressiva com anel; amarelo nos 10s finais, vermelho e vibração nos 5s finais.
-  Ao acabar o tempo, entra em recarga.
-- **Ajustes:** modo, 12/24h, tema, vibração, timer padrão e tempo de recarga.
+`assets/bip6.s/forms/standby.png` é a primeira tela que o app deve mostrar ao abrir.

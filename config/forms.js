@@ -1,21 +1,26 @@
-// Lista de formas do seletor.
-//
-// Para trocar uma forma:
-//   1. Coloque a imagem PNG em assets/bip6.s/forms/ (200x200, fundo transparente fica melhor).
-//   2. Mude `name` e `image` aqui embaixo.
-//   3. `timer` é opcional: segundos de duração daquela forma. Sem ele, vale o timer padrão dos Ajustes.
-//
-// Pode adicionar ou remover itens à vontade; o seletor se ajusta sozinho.
+// Cada PNG é o mostrador completo do Omnitrix (fundo cinza + losango + alien).
+// Aparecem na escolha do alien; o app começa no standby (ampulheta).
+// Ampulheta verde do Omnitrix em standby, sem alien.
+export const STANDBY_IMAGE = 'forms/standby.png'
+
+// Quadros da ampulheta (início) se abrindo até virar losango (fim).
+export const MORPH_IMAGES = [1, 2, 3, 4, 5, 6, 7].map((n) => `forms/morph_${n}.png`)
+
+// Losango branco e vazio mostrado enquanto a transformação está ativa.
+export const ACTIVE_IMAGE = 'forms/active.png'
+
+// Losango vermelho mostrado enquanto o Omnitrix recarrega.
+export const RECHARGE_IMAGE = 'forms/recharge.png'
 
 export const FORMS = [
-  { name: 'Forma 1', image: 'forms/f01.png' },
-  { name: 'Forma 2', image: 'forms/f02.png' },
-  { name: 'Forma 3', image: 'forms/f03.png' },
-  { name: 'Forma 4', image: 'forms/f04.png' },
-  { name: 'Forma 5', image: 'forms/f05.png' },
-  { name: 'Forma 6', image: 'forms/f06.png' },
-  { name: 'Forma 7', image: 'forms/f07.png' },
-  { name: 'Forma 8', image: 'forms/f08.png' },
-  { name: 'Forma 9', image: 'forms/f09.png' },
-  { name: 'Forma 10', image: 'forms/f10.png' }
+  { name: 'Heatblast', image: 'forms/heatblast.png' },
+  { name: 'Wildmutt', image: 'forms/wildmutt.png' },
+  { name: 'Diamondhead', image: 'forms/diamondhead.png' },
+  { name: 'XLR8', image: 'forms/xlr8.png' },
+  { name: 'Grey Matter', image: 'forms/greymatter.png' },
+  { name: 'Four Arms', image: 'forms/fourarms.png' },
+  { name: 'Stinkfly', image: 'forms/stinkfly.png' },
+  { name: 'Ripjaws', image: 'forms/ripjaws.png' },
+  { name: 'Upgrade', image: 'forms/upgrade.png' },
+  { name: 'Ghostfreak', image: 'forms/ghostfreak.png' }
 ]

@@ -1,8 +1,8 @@
 {
-  "name": "omniwatch",
-  "version": "1.0.0",
+  "name": "omniwatch-bip6",
+  "version": "0.4.0",
   "private": true,
-  "description": "Simulador de dispositivo de transformação para Amazfit Bip 6 (Zepp OS)",
+  "description": "Port da experiência web do Omnitrix para Amazfit Bip 6 (Zepp OS)",
   "main": "app.js",
   "license": "UNLICENSED",
   "devDependencies": {
