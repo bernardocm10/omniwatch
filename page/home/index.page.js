@@ -34,8 +34,9 @@ const SWIPE_DEDUPE_MS = 400
 const BLINK_MS = 400
 const FLASH_MS = 600
 const FLASH_STEP_MS = 50
-const MORPH_MS = 480
-const MORPH_STEP_MS = 40
+const FRAME_MS = 40 // cada imagem das listas de animação
+const MORPH_FRAMES = 12
+const SLOW_TICK_MS = 1000 // espera máxima entre checagens quando nada muda na tela
 const FAST_TICK_MS = 50
 const BLUE_MS = 2000 // interior azul antes de o mostrador mudar de forma
 const BLUE_PULSE_MS = 650
@@ -60,14 +61,14 @@ Page({
     typed: [],
     recalibrationStep: 0,
     unlockStep: 0,
-    interval: null,
+    timer: null,
     lastTap: 0,
     touchStart: null,
     lastSwipeAt: 0,
     shownImage: '',
     flashTimer: null,
-    morph: null,
-    morphTimer: null,
+    animation: null,
+    animationTimer: null,
     whitePending: false
   },
 
@@ -262,7 +263,7 @@ Page({
   },
 
   currentImage() {
-    if (this.state.morph) return this.morphImage()
+    if (this.state.animation) return this.animationImage()
     if (this.state.phase === 'standby') return this.state.model.standby
     if (this.state.phase === 'recharge') return this.state.model.recharge
     if (this.state.phase === 'active') {
@@ -289,32 +290,67 @@ Page({
     this.state.face.setProperty(hmUI.prop.SRC, image)
   },
 
-  // Transição entre a ampulheta e o mostrador aberto. O quadro sai do relógio, então a duração
+  // Toca uma lista com uma imagem a cada FRAME_MS. A posição sai do relógio, então a duração
   // é a mesma ainda que o aparelho pule quadros.
-  playMorph(opening) {
-    this.stopMorph()
-    this.state.morph = { opening, startedAt: Date.now() }
+  play(frames) {
+    this.stopAnimation()
+    this.state.animation = { frames, startedAt: Date.now() }
     this.render()
-    this.state.morphTimer = setInterval(() => {
-      if (Date.now() - this.state.morph.startedAt >= MORPH_MS) this.stopMorph()
+    this.state.animationTimer = setInterval(() => {
+      if (Date.now() - this.state.animation.startedAt >= frames.length * FRAME_MS) this.stopAnimation()
       this.render()
-    }, MORPH_STEP_MS)
+    }, FRAME_MS)
   },
 
-  stopMorph() {
-    if (this.state.morphTimer) clearInterval(this.state.morphTimer)
-    this.state.morphTimer = null
-    this.state.morph = null
+  stopAnimation() {
+    if (this.state.animationTimer) clearInterval(this.state.animationTimer)
+    this.state.animationTimer = null
+    this.state.animation = null
   },
 
-  morphImage() {
-    const { opening, startedAt } = this.state.morph
-    const t = Math.min(1, Math.max(0, (Date.now() - startedAt) / MORPH_MS))
-    const eased = t * t * (3 - 2 * t)
+  animationImage() {
+    const { frames, startedAt } = this.state.animation
+    const index = Math.floor((Date.now() - startedAt) / FRAME_MS)
+    return frames[Math.max(0, Math.min(frames.length - 1, index))]
+  },
+
+  // Da ampulheta ao mostrador aberto, acelerando no meio.
+  openingFrames() {
     const images = this.state.model.morph
-    const last = images.length - 1
-    const frame = Math.round(eased * last)
-    return images[opening ? frame : last - frame]
+    return Array.from({ length: MORPH_FRAMES }, (_, index) => {
+      const t = index / (MORPH_FRAMES - 1)
+      return images[Math.round(t * t * (3 - 2 * t) * (images.length - 1))]
+    })
+  },
+
+  // O alien sobe do disco de luz. O Protótipo não tem disco: a silhueta aparece direto.
+  risingFrames(index) {
+    const { rise = [] } = this.state.model.forms[index]
+    return rise.reduce((frames, image) => frames.concat(image, image), [])
+  },
+
+  playOpening() {
+    const { core } = this.state.model
+    this.play(
+      this.openingFrames().concat(core ? [core, core] : [], this.risingFrames(this.state.selectedIndex))
+    )
+  },
+
+  playClosing() {
+    const { core } = this.state.model
+    const rising = this.risingFrames(this.state.selectedIndex)
+    this.play(this.openingFrames().concat(core ? [core] : [], rising).reverse())
+  },
+
+  // Mostra um alien; no Recalibrado, a luz pisca e ele sobe do disco.
+  playForm(index) {
+    const { coreFlash } = this.state.model
+    if (coreFlash) {
+      this.play([coreFlash, coreFlash].concat(this.risingFrames(index)))
+    } else {
+      this.stopAnimation()
+      this.render()
+    }
   },
 
   // Clarão que cobre a tela e some aos poucos.
@@ -386,13 +422,13 @@ Page({
   },
 
   move(step) {
-    this.stopMorph()
+    this.stopAnimation()
     this.state.endAt = Date.now() + this.state.settings.selectMs
     const total = this.state.model.forms.length
     do {
       this.state.selectedIndex = (this.state.selectedIndex + step + total) % total
     } while (!this.isEnabled(this.state.selectedIndex))
-    this.render()
+    this.playForm(this.state.selectedIndex)
     this.persistSession()
     tick()
   },
@@ -441,7 +477,7 @@ Page({
 
   // Desfile por todos os aliens, com um pulso verde em cada um.
   startUnlock() {
-    this.stopMorph()
+    this.stopAnimation()
     this.state.phase = 'unlock'
     this.state.typed = []
     this.state.unlockStep = 0
@@ -450,7 +486,7 @@ Page({
     this.render()
     this.playFlash(GREEN, 180)
     click()
-    this.startTimer(FAST_TICK_MS)
+    this.startTimer()
     logger.log('código aceito; liberando controle mestre')
   },
 
@@ -462,7 +498,7 @@ Page({
     const step = this.state.model.forms.length - Math.ceil(left / this.state.settings.paradeMs)
     if (step === this.state.unlockStep) return
     this.state.unlockStep = step
-    this.render()
+    this.playForm((this.state.selectedIndex + step) % this.state.model.forms.length)
     this.playFlash(GREEN, 180)
     tick()
   },
@@ -486,7 +522,7 @@ Page({
   // O interior fica azul, pulsando, e depois o mostrador toma a forma do outro modelo.
   startRecalibration() {
     const total = BLUE_MS + RESHAPE_MS + SETTLE_MS
-    this.stopMorph()
+    this.stopAnimation()
     this.state.phase = 'recalibrate'
     this.state.typed = []
     this.state.recalibrationStep = 0
@@ -495,7 +531,7 @@ Page({
     this.render()
     this.playFlash(BLUE)
     transform()
-    this.startTimer(FAST_TICK_MS)
+    this.startTimer()
     logger.log('código aceito; recalibrando')
   },
 
@@ -529,8 +565,7 @@ Page({
   },
 
   finishRecalibration() {
-    clearInterval(this.state.interval)
-    this.state.interval = null
+    this.stopTimer()
     this.state.settings.model = this.state.settings.model === 'prototype' ? 'recalibrated' : 'prototype'
     saveSettings(this.state.settings)
     this.state.model = MODELS[this.state.settings.model]
@@ -552,7 +587,7 @@ Page({
     this.state.endAt = now + this.state.settings.selectMs
     this.state.lastTap = now // um toque logo em seguida não transforma por acidente
     this.state.typed = []
-    this.render()
+    this.playForm(this.state.selectedIndex)
     releaseScreen()
     this.persistSession()
     this.startTimer()
@@ -573,7 +608,7 @@ Page({
     this.state.endAt = now + this.state.settings.selectMs
     this.state.lastTap = now
     this.state.typed = []
-    this.playMorph(true)
+    this.playOpening()
     click()
     this.startTimer()
     logger.log('escolha do alien aberta')
@@ -582,19 +617,18 @@ Page({
   // Volta ao standby depois da transformação ou da recarga.
   showStandby() {
     if (this.state.model.morphBack) {
-      this.playMorph(false)
+      this.playClosing()
       return
     }
-    this.stopMorph()
+    this.stopAnimation()
     this.render()
   },
 
   closeSelection() {
-    if (this.state.interval) clearInterval(this.state.interval)
-    this.state.interval = null
+    this.stopTimer()
     this.state.phase = 'standby'
     this.state.endAt = 0
-    this.playMorph(false)
+    this.playClosing()
     this.persistSession()
     logger.log('escolha encerrada; standby')
   },
@@ -620,7 +654,7 @@ Page({
     this.state.revealUntil = Date.now() + this.state.settings.revealMs
     this.state.lastTap = 0
     this.state.whitePending = true
-    this.stopMorph()
+    this.stopAnimation()
     this.render()
     this.playFlash(GREEN)
     this.holdScreen()
@@ -631,9 +665,36 @@ Page({
     logger.log(`transformação iniciada: ${this.state.model.forms[activeIndex].name}${glitch ? ' (falha do protótipo)' : ''}`)
   },
 
-  startTimer(everyMs = 200) {
-    if (this.state.interval) clearInterval(this.state.interval)
-    this.state.interval = setInterval(() => this.updateTimer(), everyMs)
+  // Dorme até a próxima mudança, em vez de checar várias vezes por segundo.
+  startTimer() {
+    this.stopTimer()
+    const wait = this.nextTick()
+    if (wait === null) return
+    this.state.timer = setTimeout(() => {
+      this.state.timer = null
+      this.updateTimer()
+      if (!this.state.timer) this.startTimer()
+    }, wait)
+  },
+
+  stopTimer() {
+    if (this.state.timer) clearTimeout(this.state.timer)
+    this.state.timer = null
+  },
+
+  // Tempo até a próxima checagem, ou null se a fase não depende do relógio.
+  nextTick() {
+    const { phase, endAt, revealUntil, whitePending, model, settings } = this.state
+    const upTo = (ms) => Math.max(FAST_TICK_MS, Math.min(SLOW_TICK_MS, ms))
+    const left = endAt - Date.now()
+
+    if (phase === 'unlock' || phase === 'recalibrate') return FAST_TICK_MS
+    if (phase === 'select' || phase === 'recharge') return upTo(left)
+    if (phase !== 'active') return null
+    if (whitePending) return upTo(revealUntil - Date.now())
+    if (settings.masterControl) return null
+    const warning = model.warns ? settings.warningMs : 0
+    return left <= warning ? BLINK_MS / 2 : upTo(left - warning)
   },
 
   updateTimer() {
@@ -656,14 +717,8 @@ Page({
       this.playFlash(this.state.model.revealColor)
     }
 
-    if (this.state.phase === 'active' && this.state.settings.masterControl) {
-      // Sem limite de tempo: depois da revelação não há mais nada a acompanhar.
-      if (!this.state.whitePending) {
-        clearInterval(this.state.interval)
-        this.state.interval = null
-      }
-      return
-    }
+    // No controle mestre, a transformação não tem hora para acabar.
+    if (this.state.phase === 'active' && this.state.settings.masterControl) return
 
     if (this.state.phase === 'select' && left <= 0) {
       this.closeSelection()
@@ -699,8 +754,7 @@ Page({
   },
 
   finishRecharge() {
-    if (this.state.interval) clearInterval(this.state.interval)
-    this.state.interval = null
+    this.stopTimer()
     this.state.phase = 'standby'
     this.state.endAt = 0
     this.state.lastTap = 0
@@ -720,8 +774,7 @@ Page({
       logger.log('transformação encerrada; escolha aberta')
       return
     }
-    if (this.state.interval) clearInterval(this.state.interval)
-    this.state.interval = null
+    this.stopTimer()
     this.state.phase = 'standby'
     this.state.endAt = 0
     this.state.lastTap = 0
@@ -735,9 +788,9 @@ Page({
 
   onDestroy() {
     this.stopHold()
-    if (this.state.interval) clearInterval(this.state.interval)
+    this.stopTimer()
     if (this.state.flashTimer) clearInterval(this.state.flashTimer)
-    this.stopMorph()
+    this.stopAnimation()
     releaseScreen()
     offGesture()
   }

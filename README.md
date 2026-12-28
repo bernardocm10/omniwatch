@@ -17,7 +17,7 @@ O app começa no Protótipo, e os controles são os mesmos nos dois modelos. Par
 | | Protótipo | Recalibrado |
 |---|---|---|
 | Mostrador | losango verde sobre cinza | redondo, preto e verde |
-| Escolha | silhueta preta | holograma verde-escuro |
+| Escolha | silhueta preta | holograma que sobe de um disco de luz |
 | Aliens | os dez da série clássica | Swampfire, Echo Echo, Humungousaur, Jetray, Big Chill, Chromastone, Brainstorm, Spidermonkey, Goop e Alien X |
 | Transformado | losango branco | ampulheta com o aro aceso, como no peito dos aliens |
 | Falha na seleção | 25% de chance | nunca |
@@ -88,6 +88,8 @@ As imagens do Recalibrado, incluindo as da tela de configurações, saem de outr
 ```bash
 python3 tools/make_recalibrated_assets.py
 ```
+
+Os scripts salvam os mostradores com 256 cores. Assim o `zeus` gera 8 bits por pixel em vez de 16, e cada imagem ocupa a metade no relógio. Em troca, o `zeus build` fica mais lento, cerca de um minuto e meio para todos os alvos.
 
 Todas as imagens já estão no projeto; o script só é necessário para refazê-las.
 

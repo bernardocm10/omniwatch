@@ -311,9 +311,17 @@ def prepare_active_image() -> Image.Image:
     return canvas.convert("RGB")
 
 
+def to_palette(image: Image.Image) -> Image.Image:
+    """Reduz a 256 cores. O zeus gera 8 bits por pixel em vez de 16: metade do tamanho no
+    relógio e degradês mais fiéis."""
+    image = image.convert("RGB")
+    palette = image.quantize(256)
+    return image.quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG)
+
+
 def _save(image: Image.Image, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output_path, format="PNG", optimize=True)
+    to_palette(image).save(output_path, format="PNG", optimize=True)
     print(f"OK   {output_path} ({image.width}x{image.height}, {output_path.stat().st_size:,} bytes)")
 
 

@@ -36,7 +36,9 @@ export const MODELS = {
     settingsColor: 0x145a26,
     logo: { image: 'settings/logo_recalibrated.png', w: 58, h: 58 },
     standby: 'recalibrated/standby.png', // ampulheta verde entre triângulos pretos
-    morph: morph('recalibrated'), // os triângulos recuam até a face ficar toda verde
+    morph: morph('recalibrated'), // os triângulos recuam enquanto o disco de luz acende
+    core: 'recalibrated/core.png', // disco de luz sem alien
+    coreFlash: 'recalibrated/core_flash.png', // o mesmo, mais forte, na troca de alien
     active: 'recalibrated/active.png', // aro aceso, como o símbolo no peito dos aliens
     recharge: 'recalibrated/recharge.png', // ampulheta vermelha
     revealColor: 0x3af05c,
@@ -54,7 +56,10 @@ export const MODELS = {
       ['Spidermonkey', 'spidermonkey'],
       ['Goop', 'goop'],
       ['Alien X', 'alienx']
-    ])
+    ]).map((form) => ({
+      ...form,
+      rise: [1, 2].map((n) => form.image.replace('.png', `_rise_${n}.png`)) // subindo do disco
+    }))
   }
 }
 

@@ -43,7 +43,7 @@ python3 tools/download_assets.py --input imagem.png --output preview_omnitrix_st
 
 Fonte das artes dos aliens: https://github.com/MrPowerUp82/omnitrix-tizen-wearable (pasta `imgs/`, commit `0312f63`), um Omnitrix Recalibrado para Tizen.
 
-O script `tools/make_recalibrated_assets.py` baixa `swampfire`, `echoecho`, `humungousaur`, `jetray`, `bigchill`, `chromastone`, `brainstorm`, `spidermonkey`, `goop` e `alienx` e pinta cada arte como holograma verde-escuro sobre a face verde. O mostrador, a transição, a recarga e o símbolo aceso são desenhados pelo próprio script.
+O script `tools/make_recalibrated_assets.py` baixa `swampfire`, `echoecho`, `humungousaur`, `jetray`, `bigchill`, `chromastone`, `brainstorm`, `spidermonkey`, `goop` e `alienx` e pinta cada arte como um holograma verde projetado por um disco de luz, inteiro e em dois quadros de subida. O disco, o feixe, o mostrador, a transição, a recarga e o símbolo aceso são desenhados pelo próprio script.
 
 As regras do modelo (holograma, cores de cada modo, fim sem aviso) seguem a página [Omnitrix (Original)](https://ben10.fandom.com/wiki/Omnitrix_(Original)) da Ben 10 Wiki.
 

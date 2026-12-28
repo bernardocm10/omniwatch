@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Baixa as artes dos aliens e gera as imagens do Omnitrix Recalibrado para o Bip 6.
 
-Mostrador redondo preto e verde; na escolha, o alien aparece como holograma verde-escuro.
+Mostrador redondo preto e verde; na escolha, o alien é um holograma projetado por um disco de luz.
 
 Uso:
     python3 tools/make_recalibrated_assets.py
@@ -14,9 +14,9 @@ import argparse
 import urllib.request
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
-from download_assets import BG, SYMBOL_HALF_H, SYMBOL_HALF_W, _lerp_stops
+from download_assets import BG, SYMBOL_HALF_H, SYMBOL_HALF_W, _lerp_stops, to_palette
 from make_settings_assets import DEST as SETTINGS, TILE, save as save_setting
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +34,7 @@ RADIUS = 194.0
 SCALE = 3
 MORPH_FRAMES = 7
 TRANSITION_FRAMES = 16  # do Protótipo azul (0) ao Recalibrado azul (15)
-ALIEN_BOX = (262, 286)
+ALIEN_BOX = (250, 262)
 RIM = 12.0  # aro escuro em volta da face
 NECK = 24.0  # meia largura da ampulheta no centro
 SLOPE = 1.25  # quanto maior, maiores os triângulos pretos laterais
@@ -42,7 +42,10 @@ SLOPE = 1.25  # quanto maior, maiores os triângulos pretos laterais
 GREEN = ((58, 240, 92), (22, 196, 58))  # centro e borda da face
 BLUE = ((96, 190, 255), (22, 96, 236))
 RED = ((250, 62, 52), (196, 24, 24))
-HOLOGRAM = ((0, 34, 12), (18, 146, 50))  # do preto ao branco da arte original
+HOLOGRAM = ((0, 40, 16), (70, 205, 100))  # do preto ao branco da arte original
+TILE_HOLOGRAM = ((0, 34, 12), (18, 146, 50))
+FLOOR = 362.0  # altura do disco de luz em que o alien pisa
+RISE = (0.62, 0.24)  # quanto do alien ainda está abaixo do disco em cada quadro da subida
 OFF_FACE = (30, 30, 30)
 OFF_ALIEN = ((62, 60, 61), (150, 146, 147))
 
@@ -150,6 +153,63 @@ def place(canvas, art):
     return canvas.convert("RGB")
 
 
+def smoothstep(start, end, value):
+    t = np.clip((value - start) / (end - start), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def hologram(art=None, sunk=0.0, power=1.0, opening=1.0):
+    """Face escura com um feixe que sai do disco de luz e, se houver, o alien projetado.
+
+    sunk: parte do alien ainda abaixo do disco. power: força da luz.
+    opening: abertura dos triângulos; com power menor que 1, a face clareia até a do standby.
+    """
+    width, height = SCREEN
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    ax = np.abs(xx - (width - 1) / 2)
+    inside = np.clip(RADIUS - RIM - np.hypot(ax, yy - (height - 1) / 2), 0, 1)[..., None]
+    lit = np.asarray(dial(opening=opening), dtype=np.float32)
+    # O que os triângulos ainda cobrem fica sem luz.
+    neck = NECK + (RADIUS - RIM - NECK) * opening
+    face = inside * smooth((neck + np.abs(yy - (height - 1) / 2) / SLOPE - ax) / np.hypot(1, 1 / SLOPE))
+    glow = min(power, 1.0)
+
+    dark = (0.42 + 0.20 * smoothstep(60, 420, yy))[..., None]
+    image = lit * (1 - face) + lit * face * (1 - glow * (1 - dark))
+
+    up = np.clip((FLOOR - yy) / 300, 0, 1)
+    beam = (1 - smoothstep(0.55, 1.0, ax / (62 + up * 92))) * (yy < FLOOR) * (1 - up) ** 0.9
+    ellipse = np.hypot(ax / 96, (yy - FLOOR) / 20)
+    halo = np.exp(-(np.maximum(ellipse - 1, 0) / 1.1) ** 2)
+    image += face * ((beam * 0.80 + halo * 0.55) * power)[..., None] * np.array([70, 190, 95], np.float32)
+    ring = np.exp(-(((ellipse - 1) / 0.10) ** 2))
+    core = np.clip((1 - smoothstep(0.72, 1.0, ellipse)) * 0.75 + ring * 0.9, 0, 1)[..., None]
+    core = np.clip(core * 0.85 * power, 0, 1) * face
+    image = image * (1 - core) + core * np.array([205, 255, 205], np.float32)
+
+    if art:
+        layer = Image.new("RGBA", SCREEN)
+        alien = tint(fit(art, ALIEN_BOX), HOLOGRAM)
+        visible = round(alien.height * (1 - sunk))
+        top = round(FLOOR) + 4 - visible
+        layer.alpha_composite(alien.crop((0, 0, alien.width, visible)), ((width - alien.width) // 2, top))
+        pixels = np.asarray(layer, dtype=np.float32)
+        alpha = pixels[..., 3:] / 255
+        under = smoothstep(150, FLOOR, yy)[..., None]  # iluminado de baixo para cima
+        body = pixels[..., :3] * (0.85 + 0.35 * under) + under * np.array([25, 75, 35], np.float32)
+        body *= np.where(yy.astype(int) % 4 == 0, 0.87, 1.0)[..., None]  # linhas do holograma
+        blur = layer.getchannel("A").filter(ImageFilter.GaussianBlur(5))
+        outline = np.asarray(blur, dtype=np.float32)[..., None] / 255 * (1 - alpha)
+        image += outline * face * np.array([60, 150, 75], np.float32)
+        image = image * (1 - alpha * 0.93) + body * alpha * 0.93
+    return Image.fromarray(np.clip(image, 0, 255).astype(np.uint8))
+
+
+def alien_frames(art):
+    """O alien inteiro e os quadros em que ele sobe do disco."""
+    return [to_palette(hologram(art, sunk)) for sunk in (0.0, *RISE)]
+
+
 def circle_mask(size, radius):
     yy, xx = np.mgrid[0:size[1], 0:size[0]]
     distance = np.hypot(xx - (size[0] - 1) / 2, yy - (size[1] - 1) / 2)
@@ -176,20 +236,25 @@ def main():
     SETTINGS.mkdir(parents=True, exist_ok=True)
 
     def write(image, name):
-        image.save(DEST / f"{name}.png", optimize=True)
+        (image if image.mode == "P" else to_palette(image)).save(DEST / f"{name}.png", optimize=True)
 
     write(dial(), "standby")
     write(dial(badge=True), "active")
     write(dial(colors=RED), "recharge")
     for n in range(1, MORPH_FRAMES + 1):
-        write(dial(opening=n / (MORPH_FRAMES + 1)), f"morph_{n}")
+        t = n / (MORPH_FRAMES + 1)
+        write(hologram(power=t * t, opening=t), f"morph_{n}")
+    write(hologram(), "core")
+    write(hologram(power=1.7), "core_flash")
 
     steps = [n / (TRANSITION_FRAMES - 1) for n in range(TRANSITION_FRAMES)]
     with ProcessPoolExecutor(4) as pool:
         for n, frame in enumerate(pool.map(transition, steps)):
             write(frame, f"transition_{n}")
+        for name, frames in zip(NAMES, pool.map(alien_frames, arts)):
+            for suffix, frame in zip(("", "_rise_1", "_rise_2"), frames):
+                write(frame, f"{name}{suffix}")
 
-    face = dial(opening=1.0)
     tile_radius = 51.0
     tile_face = dial(TILE, tile_radius, opening=1.0)
     tile_off = Image.composite(
@@ -197,9 +262,8 @@ def main():
     )
     tile_mask = circle_mask(TILE, tile_radius)
     for name, art in zip(NAMES, arts):
-        write(place(face, tint(fit(art, ALIEN_BOX), HOLOGRAM)), name)
         small = fit(art, (72, 76))
-        save_setting(place(tile_face, tint(small, HOLOGRAM)), f"{name}_on", tile_mask)
+        save_setting(place(tile_face, tint(small, TILE_HOLOGRAM)), f"{name}_on", tile_mask)
         save_setting(place(tile_off, tint(small, OFF_ALIEN)), f"{name}_off", tile_mask)
 
     logo = (58, 58)
