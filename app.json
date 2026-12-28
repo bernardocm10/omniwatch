@@ -15,7 +15,7 @@
   },
   "targets": {
     "bip6": {
-      "module": { "page": { "pages": ["page/home/index.page"] } },
+      "module": { "page": { "pages": ["page/home/index.page", "page/settings/index.page"] } },
       "designWidth": 390,
       "platforms": [{ "st": "s", "dw": 390 }]
     }

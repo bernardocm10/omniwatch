@@ -3,12 +3,17 @@ import {
   onGesture,
   offGesture,
   GESTURE_LEFT,
-  GESTURE_RIGHT
+  GESTURE_RIGHT,
+  GESTURE_UP,
+  GESTURE_DOWN
 } from '@zos/interaction'
+import { push } from '@zos/router'
 import { FORMS, STANDBY_IMAGE, MORPH_IMAGES, ACTIVE_IMAGE, RECHARGE_IMAGE } from '../../config/forms'
 import { loadSession, saveSession } from '../../utils/session'
-import { tick, click, transform, alarm } from '../../utils/feedback'
+import { loadSettings, saveSettings } from '../../utils/settings'
+import { tick, click, transform, alarm, setVibration } from '../../utils/feedback'
 import { keepScreenOn, releaseScreen } from '../../utils/screen'
+import { nextStep, isComplete } from '../../utils/secret'
 import { getLogger, safeBuild } from '../../utils/log'
 
 const logger = getLogger('omnitrix')
@@ -16,22 +21,21 @@ const logger = getLogger('omnitrix')
 // Cada arte é o mostrador completo 390 × 450: fundo cinza liso,
 // losango verde e silhueta do alien.
 // Fases: standby (ampulheta) -> select (escolha do alien) -> active -> recharge -> standby.
+// O código secreto na escolha passa por unlock (desfile dos aliens) e libera o controle mestre:
+// transformação sem limite de tempo, sem falha e sem recarga.
 const SCREEN = { width: 390, height: 450 }
 const DIAL = { x: 0, y: 0, w: 390, h: 450 }
-const ACTIVE_MS = 120000
-const RECHARGE_MS = 30000
-const SELECT_MS = 15000 // sem interação, a escolha volta ao standby
-const PROTOTYPE_GLITCH_CHANCE = 0.25
+// Os tempos e efeitos editáveis ficam em config/settings.js.
+const HOLD_MS = 5000 // segurar o standby abre as configurações
 const DOUBLE_TAP_MS = 430
 const SWIPE_MIN_PX = 30
 const SWIPE_DEDUPE_MS = 400
-const REVEAL_MS = 1600 // silhueta visível após o toque (inclui o clarão)
-const WARNING_MS = 10000 // o losango pisca em vermelho nos últimos segundos
 const BLINK_MS = 400
 const FLASH_MS = 600
 const FLASH_STEP_MS = 50
 const MORPH_MS = 480
 const MORPH_STEP_MS = 40
+const UNLOCK_TICK_MS = 50
 const GREEN = 0x4aee27
 const WHITE = 0xffffff
 const RED = 0xee2727
@@ -42,6 +46,12 @@ Page({
     activeFormIndex: 1,
     phase: 'standby',
     endAt: 0,
+    revealUntil: 0,
+    settings: null,
+    holdTimer: null,
+    held: false,
+    codeProgress: 0,
+    unlockStep: 0,
     interval: null,
     lastTap: 0,
     touchStart: null,
@@ -61,6 +71,7 @@ Page({
     // Em telas quadradas o sistema mostra o nome do app no topo e empurra a página.
     hmUI.setStatusBarVisible(false)
 
+    this.applySettings()
     this.restoreSession()
 
     hmUI.createWidget(hmUI.widget.FILL_RECT, {
@@ -95,31 +106,97 @@ Page({
       widget.addEventListener(hmUI.event.CLICK_DOWN, (info) => {
         this.state.touchStart = { x: info.x, y: info.y }
         this.state.lastSwipeAt = 0
+        this.startHold()
       })
+      widget.addEventListener(hmUI.event.MOVE, (info) => {
+        const start = this.state.touchStart
+        if (start && Math.max(Math.abs(info.x - start.x), Math.abs(info.y - start.y)) >= SWIPE_MIN_PX) {
+          this.stopHold()
+        }
+      })
+      widget.addEventListener(hmUI.event.MOVE_OUT, () => this.stopHold())
       widget.addEventListener(hmUI.event.CLICK_UP, (info) => this.onRelease(info))
     })
 
-    onGesture({
-      callback: (event) => {
-        if (event === GESTURE_LEFT) {
-          this.swipe(1)
-          return true
-        }
-        if (event === GESTURE_RIGHT) {
-          this.swipe(-1)
-          return true
-        }
-        return false
-      }
-    })
+    this.listenGestures()
 
     if (this.state.phase !== 'standby') {
-      if (this.state.phase === 'active') keepScreenOn(this.state.endAt - Date.now())
+      if (this.state.phase === 'active') {
+        this.holdScreen()
+      }
       this.startTimer()
       this.updateTimer()
     }
 
     logger.log(`Mostrador Omnitrix em standby; fase=${this.state.phase}; alien=${this.state.selectedIndex}`)
+  },
+
+  listenGestures() {
+    offGesture()
+    onGesture({
+      callback: (event) => {
+        if (event === GESTURE_LEFT) {
+          this.swipe('left')
+          return true
+        }
+        if (event === GESTURE_RIGHT) {
+          this.swipe('right')
+          return true
+        }
+        // Na vertical, o deslize só interessa ao código secreto.
+        if (this.state.phase === 'select' && (event === GESTURE_UP || event === GESTURE_DOWN)) {
+          this.swipe(event === GESTURE_UP ? 'up' : 'down')
+          return true
+        }
+        return false
+      }
+    })
+  },
+
+  applySettings() {
+    this.state.settings = loadSettings()
+    setVibration(this.state.settings.vibration)
+  },
+
+  setMasterControl(on) {
+    this.state.settings.masterControl = on
+    saveSettings(this.state.settings)
+  },
+
+  isEnabled(index) {
+    return !this.state.settings.disabledForms.includes(FORMS[index].name)
+  },
+
+  // Mantém a tela acesa durante a transformação, até o limite escolhido nas configurações.
+  holdScreen() {
+    const { masterControl, screenMs } = this.state.settings
+    if (screenMs === 0) return
+    keepScreenOn(masterControl ? screenMs : Math.min(screenMs, this.state.endAt - Date.now()))
+  },
+
+  startHold() {
+    this.stopHold()
+    this.state.held = false
+    // Durante um clarão, o fim do toque pode se perder quando ele some.
+    if (this.state.phase !== 'standby' || this.state.flashTimer) return
+    this.state.holdTimer = setTimeout(() => {
+      this.state.holdTimer = null
+      if (this.state.phase !== 'standby') return
+      this.state.held = true
+      this.openSettings()
+    }, HOLD_MS)
+  },
+
+  stopHold() {
+    if (this.state.holdTimer) clearTimeout(this.state.holdTimer)
+    this.state.holdTimer = null
+  },
+
+  openSettings() {
+    transform()
+    offGesture() // senão o deslize para voltar ficaria preso nesta página
+    logger.log('abrindo configurações')
+    push({ url: 'page/settings/index.page' })
   },
 
   restoreSession() {
@@ -133,6 +210,12 @@ Page({
       ? Math.max(0, Math.min(maxIndex, saved.activeFormIndex))
       : this.state.selectedIndex
 
+    if (saved.phase === 'active' && this.state.settings.masterControl) {
+      this.state.phase = 'active'
+      this.state.endAt = 0
+      return
+    }
+
     if (saved.phase === 'active' && Number(saved.endAt) > now) {
       this.state.phase = 'active'
       this.state.endAt = Number(saved.endAt)
@@ -141,8 +224,9 @@ Page({
 
     if (saved.phase === 'active' && Number(saved.endAt) <= now) {
       // Se a transformação acabou enquanto o app estava fechado, inicia a recarga.
+      // Com "sem recarga", ela termina no primeiro ciclo do timer.
       this.state.phase = 'recharge'
-      this.state.endAt = now + RECHARGE_MS
+      this.state.endAt = now + this.state.settings.rechargeMs
       this.persistSession()
       return
     }
@@ -172,11 +256,16 @@ Page({
     if (this.state.phase === 'standby') return STANDBY_IMAGE
     if (this.state.phase === 'recharge') return RECHARGE_IMAGE
     if (this.state.phase === 'active') {
-      const left = this.state.endAt - Date.now()
+      const now = Date.now()
       // Primeiro mostra em qual alien se transformou (pode ser outro, pela falha do protótipo).
-      if (left > ACTIVE_MS - REVEAL_MS) return (FORMS[this.state.activeFormIndex] || FORMS[0]).image
-      const blink = left < WARNING_MS && Math.floor(left / BLINK_MS) % 2 === 0
+      if (now < this.state.revealUntil) return (FORMS[this.state.activeFormIndex] || FORMS[0]).image
+      if (this.state.settings.masterControl) return ACTIVE_IMAGE
+      const left = this.state.endAt - now
+      const blink = left < this.state.settings.warningMs && Math.floor(left / BLINK_MS) % 2 === 0
       return blink ? RECHARGE_IMAGE : ACTIVE_IMAGE
+    }
+    if (this.state.phase === 'unlock') {
+      return FORMS[(this.state.selectedIndex + this.state.unlockStep) % FORMS.length].image
     }
     return (FORMS[this.state.selectedIndex] || FORMS[0]).image
   },
@@ -219,10 +308,12 @@ Page({
   // Clarão que cobre a tela e some aos poucos.
   playFlash(color, alpha = 255) {
     this.stopFlash()
+    const strength = (alpha * this.state.settings.flashPct) / 100
+    if (strength === 0) return
     const flash = this.state.flash
     const startedAt = Date.now()
     flash.setProperty(hmUI.prop.COLOR, color)
-    flash.setProperty(hmUI.prop.ALPHA, alpha)
+    flash.setProperty(hmUI.prop.ALPHA, Math.round(strength))
     flash.setProperty(hmUI.prop.VISIBLE, true)
     this.state.flashTimer = setInterval(() => {
       const progress = (Date.now() - startedAt) / FLASH_MS
@@ -230,7 +321,7 @@ Page({
         this.stopFlash()
         return
       }
-      flash.setProperty(hmUI.prop.ALPHA, Math.round(alpha * (1 - progress)))
+      flash.setProperty(hmUI.prop.ALPHA, Math.round(strength * (1 - progress)))
     }, FLASH_STEP_MS)
   },
 
@@ -244,6 +335,14 @@ Page({
   onRelease(info) {
     const start = this.state.touchStart
     this.state.touchStart = null
+    this.stopHold()
+    if (this.state.held) {
+      // Soltar o dedo depois de abrir as configurações não conta como toque.
+      this.state.held = false
+      return
+    }
+    // CLICK_DOWN zera lastSwipeAt: se há valor, o gesto deste mesmo toque já foi contado.
+    if (start && this.state.lastSwipeAt) return
     if (Date.now() - this.state.lastSwipeAt < SWIPE_DEDUPE_MS) return
 
     const dx = start ? info.x - start.x : 0
@@ -251,24 +350,36 @@ Page({
     if (Math.abs(dx) < SWIPE_MIN_PX && Math.abs(dy) < SWIPE_MIN_PX) {
       this.onTap()
     } else if (Math.abs(dx) > Math.abs(dy)) {
-      this.swipe(dx < 0 ? 1 : -1)
+      this.swipe(dx < 0 ? 'left' : 'right')
+    } else {
+      this.swipe(dy < 0 ? 'up' : 'down')
     }
   },
 
   // O mesmo deslize pode chegar pelo gesto e pelo CLICK_UP; conta só uma vez.
-  swipe(step) {
+  swipe(direction) {
     const now = Date.now()
     if (now - this.state.lastSwipeAt < SWIPE_DEDUPE_MS) return
     this.state.lastSwipeAt = now
-    this.move(step)
+    this.stopHold()
+    if (this.state.phase !== 'select') return
+
+    this.state.codeProgress = nextStep(this.state.codeProgress, direction)
+    if (direction === 'left' || direction === 'right') {
+      this.move(direction === 'left' ? 1 : -1)
+      return
+    }
+    this.state.endAt = now + this.state.settings.selectMs
+    if (this.state.codeProgress > 0) tick()
   },
 
   move(step) {
-    if (this.state.phase !== 'select') return
     this.stopMorph()
-    this.state.endAt = Date.now() + SELECT_MS
+    this.state.endAt = Date.now() + this.state.settings.selectMs
     const total = FORMS.length
-    this.state.selectedIndex = (this.state.selectedIndex + step + total) % total
+    do {
+      this.state.selectedIndex = (this.state.selectedIndex + step + total) % total
+    } while (!this.isEnabled(this.state.selectedIndex))
     this.render()
     this.persistSession()
     tick()
@@ -276,6 +387,8 @@ Page({
 
   onTap() {
     const now = Date.now()
+
+    if (this.state.phase === 'unlock') return
 
     if (this.state.phase === 'standby') {
       this.openSelection()
@@ -300,14 +413,83 @@ Page({
     // Um toque duplo no standby só abre a escolha, sem transformar por acidente.
     if (now - this.state.lastTap <= DOUBLE_TAP_MS) return
 
+    if (isComplete(this.state.codeProgress)) {
+      if (this.state.settings.masterControl) this.disableMasterControl()
+      else this.startUnlock()
+      return
+    }
+
     this.startTransform()
+  },
+
+  // Desfile por todos os aliens, com um pulso verde em cada um.
+  startUnlock() {
+    this.stopMorph()
+    this.state.phase = 'unlock'
+    this.state.codeProgress = 0
+    this.state.unlockStep = 0
+    this.state.endAt = Date.now() + FORMS.length * this.state.settings.paradeMs
+    keepScreenOn(FORMS.length * this.state.settings.paradeMs + this.state.settings.selectMs)
+    this.render()
+    this.playFlash(GREEN, 180)
+    click()
+    this.startTimer(UNLOCK_TICK_MS)
+    logger.log('código aceito; liberando controle mestre')
+  },
+
+  updateUnlock(left) {
+    if (left <= 0) {
+      this.finishUnlock()
+      return
+    }
+    const step = FORMS.length - Math.ceil(left / this.state.settings.paradeMs)
+    if (step === this.state.unlockStep) return
+    this.state.unlockStep = step
+    this.render()
+    this.playFlash(GREEN, 180)
+    tick()
+  },
+
+  finishUnlock() {
+    this.setMasterControl(true)
+    this.returnToSelection()
+    this.playFlash(GREEN)
+    transform()
+    logger.log('controle mestre ligado')
+  },
+
+  disableMasterControl() {
+    this.setMasterControl(false)
+    this.returnToSelection()
+    this.playFlash(RED)
+    transform()
+    logger.log('controle mestre desligado')
+  },
+
+  returnToSelection() {
+    const now = Date.now()
+    this.state.phase = 'select'
+    this.state.endAt = now + this.state.settings.selectMs
+    this.state.lastTap = now // um toque logo em seguida não transforma por acidente
+    this.state.codeProgress = 0
+    this.render()
+    releaseScreen()
+    this.persistSession()
+    this.startTimer()
   },
 
   openSelection() {
     const now = Date.now()
+    // Ao voltar das configurações, o sistema pode manter esta página em vez de recriá-la.
+    this.applySettings()
+    this.listenGestures()
+    while (!this.isEnabled(this.state.selectedIndex)) {
+      this.state.selectedIndex = (this.state.selectedIndex + 1) % FORMS.length
+    }
     this.state.phase = 'select'
-    this.state.endAt = now + SELECT_MS
+    this.state.endAt = now + this.state.settings.selectMs
     this.state.lastTap = now
+    this.state.codeProgress = 0
     this.playMorph(true)
     click()
     this.startTimer()
@@ -328,22 +510,26 @@ Page({
     let activeIndex = this.state.selectedIndex
     let glitch = false
 
-    // Modo Protótipo: 25% de chance de o Omnitrix escolher outro alien.
-    if (FORMS.length > 1 && Math.random() < PROTOTYPE_GLITCH_CHANCE) {
-      const alternatives = FORMS.map((_, index) => index).filter((index) => index !== activeIndex)
+    // Modo Protótipo: chance (25% por padrão) de o Omnitrix escolher outro alien.
+    const alternatives = FORMS.map((_, index) => index).filter(
+      (index) => index !== activeIndex && this.isEnabled(index)
+    )
+    const chance = this.state.settings.masterControl ? 0 : this.state.settings.glitchPct / 100
+    if (alternatives.length > 0 && Math.random() < chance) {
       activeIndex = alternatives[Math.floor(Math.random() * alternatives.length)]
       glitch = true
     }
 
     this.state.phase = 'active'
     this.state.activeFormIndex = activeIndex
-    this.state.endAt = Date.now() + ACTIVE_MS
+    this.state.endAt = this.state.settings.masterControl ? 0 : Date.now() + this.state.settings.activeMs
+    this.state.revealUntil = Date.now() + this.state.settings.revealMs
     this.state.lastTap = 0
     this.state.whitePending = true
     this.stopMorph()
     this.render()
     this.playFlash(GREEN)
-    keepScreenOn(ACTIVE_MS)
+    this.holdScreen()
     this.persistSession()
 
     transform()
@@ -351,18 +537,33 @@ Page({
     logger.log(`transformação iniciada: ${FORMS[activeIndex].name}${glitch ? ' (falha do protótipo)' : ''}`)
   },
 
-  startTimer() {
+  startTimer(everyMs = 200) {
     if (this.state.interval) clearInterval(this.state.interval)
-    this.state.interval = setInterval(() => this.updateTimer(), 200)
+    this.state.interval = setInterval(() => this.updateTimer(), everyMs)
   },
 
   updateTimer() {
     const left = this.state.endAt - Date.now()
+
+    if (this.state.phase === 'unlock') {
+      this.updateUnlock(left)
+      return
+    }
+
     this.render()
 
-    if (this.state.phase === 'active' && this.state.whitePending && left <= ACTIVE_MS - REVEAL_MS) {
+    if (this.state.phase === 'active' && this.state.whitePending && Date.now() >= this.state.revealUntil) {
       this.state.whitePending = false
       this.playFlash(WHITE)
+    }
+
+    if (this.state.phase === 'active' && this.state.settings.masterControl) {
+      // Sem limite de tempo: depois da revelação não há mais nada a acompanhar.
+      if (!this.state.whitePending) {
+        clearInterval(this.state.interval)
+        this.state.interval = null
+      }
+      return
     }
 
     if (this.state.phase === 'select' && left <= 0) {
@@ -381,8 +582,14 @@ Page({
   },
 
   beginRecharge() {
+    if (this.state.settings.rechargeMs === 0) {
+      releaseScreen()
+      alarm()
+      this.finishRecharge()
+      return
+    }
     this.state.phase = 'recharge'
-    this.state.endAt = Date.now() + RECHARGE_MS
+    this.state.endAt = Date.now() + this.state.settings.rechargeMs
     this.state.lastTap = 0
     this.render()
     this.playFlash(RED)
@@ -406,6 +613,14 @@ Page({
 
   cancelTransform() {
     if (this.state.phase !== 'active') return
+    if (this.state.settings.masterControl) {
+      // No controle mestre, volta direto à escolha para trocar de alien.
+      this.returnToSelection()
+      this.playFlash(GREEN, 120)
+      click()
+      logger.log('transformação encerrada; escolha aberta')
+      return
+    }
     if (this.state.interval) clearInterval(this.state.interval)
     this.state.interval = null
     this.state.phase = 'standby'
@@ -420,6 +635,7 @@ Page({
   },
 
   onDestroy() {
+    this.stopHold()
     if (this.state.interval) clearInterval(this.state.interval)
     if (this.state.flashTimer) clearInterval(this.state.flashTimer)
     this.stopMorph()

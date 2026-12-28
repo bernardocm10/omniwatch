@@ -7,8 +7,14 @@ import {
 } from '@zos/sensor'
 
 const vibrator = new Vibrator()
+let enabled = true
+
+export function setVibration(value) {
+  enabled = value
+}
 
 function vibrate(mode) {
+  if (!enabled) return
   try {
     vibrator.stop()
     vibrator.setMode(mode)

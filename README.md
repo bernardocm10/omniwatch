@@ -20,7 +20,29 @@ A tela usa 390 × 450 px. A arte é uma composição completa; não é uma watch
 - Dois toques durante a transformação cancelam e voltam ao standby.
 - Ao terminar, o losango fica vermelho por 30 segundos (recarga); depois um clarão verde devolve o standby.
 - O modo Protótipo mantém 25% de chance de falha na seleção.
-- Não há botões, nomes, números ou menus; o estado é indicado só por cor e clarão.
+- No controle mestre, as regras de tempo, recarga e falha não valem (veja abaixo).
+- Fora das configurações, não há botões, nomes, números ou menus; o estado é indicado só por cor e clarão.
+
+## Controle mestre
+
+Na escolha do alien, deslize **↑ ↑ ↓ ↓ → ← → ←** e toque na tela. O Omnitrix passa por todos os aliens (0,75 segundo cada), pulsando em verde, e libera o modo.
+
+- A transformação não tem limite de tempo, falha nem recarga.
+- Dois toques encerram a transformação e voltam direto à escolha.
+- A tela fica acesa por 2 minutos e depois apaga normalmente; a transformação continua ao reabrir o app.
+- O modo continua ligado mesmo fechando o app. Repetir o código desliga, com um clarão vermelho.
+
+## Configurações
+
+Segure o dedo por 5 segundos na tela inicial (ampulheta). Cada toque em uma faixa passa para a próxima opção e já salva; os losangos pequenos mostram qual está valendo. Nos aliens, losango verde aparece na escolha e losango apagado não. Deslize para a direita para voltar.
+
+- **Transformação:** duração, chance de falha, recarga, aviso vermelho no fim e tempo da silhueta.
+- **Escolha:** tempo para escolher e quais aliens aparecem (pelo menos um).
+- **Controle mestre:** velocidade do desfile. Depois de liberado pelo código, também dá para ligar e desligar o modo aqui.
+- **Relógio:** tempo máximo de tela acesa, intensidade dos clarões e vibração.
+- **Restaurar padrões:** pede um segundo toque e não apaga o controle mestre.
+
+Os tempos citados no restante deste arquivo são os padrões. As opções ficam em `config/settings.js`. As imagens da tela são geradas por `python3 tools/make_settings_assets.py`.
 
 ## Artes dos aliens
 
