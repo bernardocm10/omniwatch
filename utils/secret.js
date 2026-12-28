@@ -1,15 +1,22 @@
-// Código do controle mestre, na direção em que o dedo desliza; um toque confirma.
-const CODE = ['up', 'up', 'down', 'down', 'right', 'left', 'right', 'left']
-
-// Recebe quantos passos já estavam certos e devolve quantos estão certos agora.
-// Um passo errado ainda pode ser o começo de uma nova tentativa (ex.: ↑ ↑ ↑ conta como ↑ ↑).
-export function nextStep(progress, direction) {
-  const typed = CODE.slice(0, progress).concat(direction)
-  for (let size = Math.min(typed.length, CODE.length); size > 0; size--) {
-    const tail = typed.slice(typed.length - size)
-    if (tail.every((step, index) => step === CODE[index])) return size
-  }
-  return 0
+// Códigos secretos digitados na escolha do alien, na direção em que o dedo desliza.
+// Um toque confirma. Os deslizes laterais se anulam, então o alien escolhido não muda.
+const CODES = {
+  masterControl: ['up', 'up', 'down', 'down', 'right', 'left', 'right', 'left'],
+  recalibrate: ['left', 'left', 'right', 'right', 'up', 'down', 'up', 'down']
 }
+const NAMES = Object.keys(CODES)
+const LONGEST = Math.max(...NAMES.map((name) => CODES[name].length))
 
-export const isComplete = (progress) => progress === CODE.length
+const endsWith = (typed, steps) =>
+  typed.length >= steps.length &&
+  steps.every((step, index) => step === typed[typed.length - steps.length + index])
+
+// Guarda só os últimos deslizes; um passo errado não impede recomeçar o código em seguida.
+export const typeStep = (typed, direction) => typed.concat(direction).slice(-LONGEST)
+
+// Diz se os últimos deslizes são o começo de algum código.
+export const isOnTrack = (typed) =>
+  NAMES.some((name) => CODES[name].some((_, index) => endsWith(typed, CODES[name].slice(0, index + 1))))
+
+// Nome do código completo, ou undefined.
+export const findCode = (typed) => NAMES.find((name) => endsWith(typed, CODES[name]))

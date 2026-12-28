@@ -1,20 +1,6 @@
-import { LocalStorage } from '@zos/storage'
+import { read, write } from './storage'
 
-const storage = new LocalStorage()
 const KEY = 'omniwatch.prototype.session.v4.standby-dial'
 
-export function loadSession() {
-  try {
-    return storage.getItem(KEY, null) || {}
-  } catch (e) {
-    return {}
-  }
-}
-
-export function saveSession(value) {
-  try {
-    storage.setItem(KEY, value)
-  } catch (e) {
-    // O app continua utilizável mesmo se o armazenamento não estiver disponível.
-  }
-}
+export const loadSession = () => read(KEY)
+export const saveSession = (value) => write(KEY, value)

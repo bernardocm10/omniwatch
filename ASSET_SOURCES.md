@@ -1,5 +1,7 @@
 # Artes do OmniWatch
 
+## Protótipo
+
 Fonte das silhuetas: https://ben-10-watch.vercel.app/
 
 O script `tools/download_assets.py` baixa as dez artes públicas do diretório `/trans/` e converte cada uma em um mostrador completo para o Amazfit Bip 6 (390 × 450 px).
@@ -17,7 +19,7 @@ O script `tools/download_assets.py` baixa as dez artes públicas do diretório `
 | Upgrade | `upgrade.png` | `trans/Upgrade.png` |
 | Ghostfreak | `ghostfreak.png` | `trans/Ghostfreak.png` |
 
-## O que cada imagem final contém
+### O que cada imagem final contém
 
 - Fundo cinza liso, sem disco nem aro em volta do losango.
 - Losango verde com bevel escuro, encostando no topo e na base da tela, usando os mesmos vértices e proporções em todas as formas.
@@ -36,5 +38,41 @@ Por padrão, os arquivos são sobrescritos. Use `--skip-existing` para preservar
 ```bash
 python3 tools/download_assets.py --input imagem.png --output preview_omnitrix_standby.png
 ```
+
+## Recalibrado
+
+Fonte das artes dos aliens: https://github.com/MrPowerUp82/omnitrix-tizen-wearable (pasta `imgs/`, commit `0312f63`), um Omnitrix Recalibrado para Tizen.
+
+O script `tools/make_recalibrated_assets.py` baixa `swampfire`, `echoecho`, `humungousaur`, `jetray`, `bigchill`, `chromastone`, `brainstorm`, `spidermonkey`, `goop` e `alienx` e pinta cada arte como holograma verde-escuro sobre a face verde. O mostrador, a transição, a recarga e o símbolo aceso são desenhados pelo próprio script.
+
+As regras do modelo (holograma, cores de cada modo, fim sem aviso) seguem a página [Omnitrix (Original)](https://ben10.fandom.com/wiki/Omnitrix_(Original)) da Ben 10 Wiki.
+
+Licença do repositório de origem:
+
+```text
+MIT License
+
+Copyright (c) 2025 MrPowerUp - www.github.com/MrPowerUp82
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## Direitos
 
 As artes e personagens pertencem aos respectivos titulares. Confirme as permissões aplicáveis antes de redistribuir/publicar o aplicativo ou as imagens.

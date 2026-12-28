@@ -1,6 +1,6 @@
 # OmniWatch — Amazfit Bip 6
 
-Aplicativo Zepp OS interativo para o Amazfit Bip 6, limitado ao modo Protótipo.
+Aplicativo Zepp OS interativo para o Amazfit Bip 6, com dois modelos: **Protótipo** (série clássica) e **Recalibrado** (Força Alienígena).
 
 > **Projeto de fã, sem fins comerciais.** Não tem ligação com os detentores dos direitos de Ben 10, nem é patrocinado ou aprovado por eles. Ben 10, Omnitrix, os personagens e as artes pertencem aos respectivos titulares. A origem das imagens está em [ASSET_SOURCES.md](ASSET_SOURCES.md).
 
@@ -10,7 +10,25 @@ Ao abrir o app, a primeira tela é o **Omnitrix em standby**: a ampulheta verde 
 
 A tela usa 390 × 450 px. A arte é uma composição completa; não é uma watchface do sistema do Bip 6. É o mostrador do próprio Omnitrix dentro do app.
 
+## Modelos
+
+O app começa no Protótipo, e os controles são os mesmos nos dois modelos. Para trocar de um para o outro, abra a escolha do alien, deslize **← ← → → ↑ ↓ ↑ ↓** e toque na tela: o interior fica azul por 2 segundos, o mostrador muda de forma e acende em verde. O mesmo código desfaz a troca.
+
+| | Protótipo | Recalibrado |
+|---|---|---|
+| Mostrador | losango verde sobre cinza | redondo, preto e verde |
+| Escolha | silhueta preta | holograma verde-escuro |
+| Aliens | os dez da série clássica | Swampfire, Echo Echo, Humungousaur, Jetray, Big Chill, Chromastone, Brainstorm, Spidermonkey, Goop e Alien X |
+| Transformado | losango branco | ampulheta com o aro aceso, como no peito dos aliens |
+| Falha na seleção | 25% de chance | nunca |
+| Aviso antes do fim | pisca em vermelho | nenhum, como na série |
+| Recarga | losango vermelho | ampulheta vermelha |
+
+As artes, os aliens e as regras de cada modelo ficam em `config/models.js`.
+
 ## Controles
+
+A descrição abaixo é a do Protótipo; o Recalibrado muda só o que está na tabela.
 
 - Tocar na ampulheta abre a escolha do alien; após 15 segundos sem interação, ela volta ao standby.
 - A ampulheta se abre até virar o losango; ao voltar ao standby, o losango se fecha.
@@ -34,13 +52,13 @@ Na escolha do alien, deslize **↑ ↑ ↓ ↓ → ← → ←** e toque na tela
 
 ## Configurações
 
-Segure o dedo por 5 segundos na tela inicial (ampulheta). Cada toque em uma faixa passa para a próxima opção e já salva; os losangos pequenos mostram qual está valendo. Nos aliens, losango verde aparece na escolha e losango apagado não. Deslize para a direita para voltar.
+Segure o dedo por 5 segundos na tela inicial (ampulheta). Cada toque em uma faixa passa para a próxima opção e já salva; os losangos pequenos mostram qual está valendo. Nos aliens, verde aparece na escolha e apagado não. Deslize para a direita para voltar.
 
-- **Transformação:** duração, chance de falha, recarga, aviso vermelho no fim e tempo da silhueta.
+- **Transformação:** duração, chance de falha, recarga, aviso vermelho no fim e tempo da silhueta. Falha e aviso só aparecem no Protótipo.
 - **Escolha:** tempo para escolher e quais aliens aparecem (pelo menos um).
 - **Controle mestre:** velocidade do desfile. Depois de liberado pelo código, também dá para ligar e desligar o modo aqui.
 - **Relógio:** tempo máximo de tela acesa, intensidade dos clarões e vibração.
-- **Restaurar padrões:** pede um segundo toque e não apaga o controle mestre.
+- **Restaurar padrões:** pede um segundo toque e não muda o modelo nem apaga o controle mestre.
 
 Os tempos citados no restante deste arquivo são os padrões. As opções ficam em `config/settings.js`. As imagens da tela são geradas por `python3 tools/make_settings_assets.py`.
 
@@ -63,6 +81,12 @@ Para testar uma arte local:
 
 ```bash
 python3 tools/download_assets.py --input /caminho/alien.png --output preview_omnitrix_standby.png
+```
+
+As imagens do Recalibrado, incluindo as da tela de configurações, saem de outro script:
+
+```bash
+python3 tools/make_recalibrated_assets.py
 ```
 
 Todas as imagens já estão no projeto; o script só é necessário para refazê-las.

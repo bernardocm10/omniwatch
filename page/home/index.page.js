@@ -8,21 +8,22 @@ import {
   GESTURE_DOWN
 } from '@zos/interaction'
 import { push } from '@zos/router'
-import { FORMS, STANDBY_IMAGE, MORPH_IMAGES, ACTIVE_IMAGE, RECHARGE_IMAGE } from '../../config/forms'
+import { MODELS, RECALIBRATION_IMAGES } from '../../config/models'
 import { loadSession, saveSession } from '../../utils/session'
 import { loadSettings, saveSettings } from '../../utils/settings'
 import { tick, click, transform, alarm, setVibration } from '../../utils/feedback'
 import { keepScreenOn, releaseScreen } from '../../utils/screen'
-import { nextStep, isComplete } from '../../utils/secret'
+import { typeStep, isOnTrack, findCode } from '../../utils/secret'
 import { getLogger, safeBuild } from '../../utils/log'
 
 const logger = getLogger('omnitrix')
 
-// Cada arte é o mostrador completo 390 × 450: fundo cinza liso,
-// losango verde e silhueta do alien.
+// As artes, os aliens e as regras de cada Omnitrix ficam em config/models.js.
 // Fases: standby (ampulheta) -> select (escolha do alien) -> active -> recharge -> standby.
-// O código secreto na escolha passa por unlock (desfile dos aliens) e libera o controle mestre:
-// transformação sem limite de tempo, sem falha e sem recarga.
+// Códigos secretos digitados na escolha:
+// - controle mestre: passa por unlock (desfile dos aliens) e libera a transformação sem limite
+//   de tempo, sem falha e sem recarga;
+// - recalibração: passa por recalibrate (interior azul e animação) e troca o modelo do Omnitrix.
 const SCREEN = { width: 390, height: 450 }
 const DIAL = { x: 0, y: 0, w: 390, h: 450 }
 // Os tempos e efeitos editáveis ficam em config/settings.js.
@@ -35,10 +36,14 @@ const FLASH_MS = 600
 const FLASH_STEP_MS = 50
 const MORPH_MS = 480
 const MORPH_STEP_MS = 40
-const UNLOCK_TICK_MS = 50
+const FAST_TICK_MS = 50
+const BLUE_MS = 2000 // interior azul antes de o mostrador mudar de forma
+const BLUE_PULSE_MS = 650
+const RESHAPE_MS = 1600
+const SETTLE_MS = 300 // forma nova ainda em azul, antes de acender em verde
 const GREEN = 0x4aee27
-const WHITE = 0xffffff
 const RED = 0xee2727
+const BLUE = 0x3c96ff
 
 Page({
   state: {
@@ -48,9 +53,12 @@ Page({
     endAt: 0,
     revealUntil: 0,
     settings: null,
+    model: null,
     holdTimer: null,
+    settingsOpened: false,
     held: false,
-    codeProgress: 0,
+    typed: [],
+    recalibrationStep: 0,
     unlockStep: 0,
     interval: null,
     lastTap: 0,
@@ -74,12 +82,12 @@ Page({
     this.applySettings()
     this.restoreSession()
 
-    hmUI.createWidget(hmUI.widget.FILL_RECT, {
+    this.state.background = hmUI.createWidget(hmUI.widget.FILL_RECT, {
       x: 0,
       y: 0,
       w: SCREEN.width,
       h: SCREEN.height,
-      color: 0x676465 // mesmo cinza das imagens
+      color: this.state.model.background
     })
 
     this.state.shownImage = this.currentImage()
@@ -155,6 +163,7 @@ Page({
 
   applySettings() {
     this.state.settings = loadSettings()
+    this.state.model = MODELS[this.state.settings.model]
     setVibration(this.state.settings.vibration)
   },
 
@@ -164,7 +173,7 @@ Page({
   },
 
   isEnabled(index) {
-    return !this.state.settings.disabledForms.includes(FORMS[index].name)
+    return !this.state.settings.disabledForms.includes(this.state.model.forms[index].name)
   },
 
   // Mantém a tela acesa durante a transformação, até o limite escolhido nas configurações.
@@ -196,13 +205,14 @@ Page({
     transform()
     offGesture() // senão o deslize para voltar ficaria preso nesta página
     logger.log('abrindo configurações')
+    this.state.settingsOpened = true
     push({ url: 'page/settings/index.page' })
   },
 
   restoreSession() {
     const saved = loadSession()
     const now = Date.now()
-    const maxIndex = FORMS.length - 1
+    const maxIndex = this.state.model.forms.length - 1
     const selected = Number.isInteger(saved.selectedIndex) ? saved.selectedIndex : 1
 
     this.state.selectedIndex = Math.max(0, Math.min(maxIndex, selected))
@@ -253,21 +263,22 @@ Page({
 
   currentImage() {
     if (this.state.morph) return this.morphImage()
-    if (this.state.phase === 'standby') return STANDBY_IMAGE
-    if (this.state.phase === 'recharge') return RECHARGE_IMAGE
+    if (this.state.phase === 'standby') return this.state.model.standby
+    if (this.state.phase === 'recharge') return this.state.model.recharge
     if (this.state.phase === 'active') {
       const now = Date.now()
       // Primeiro mostra em qual alien se transformou (pode ser outro, pela falha do protótipo).
-      if (now < this.state.revealUntil) return (FORMS[this.state.activeFormIndex] || FORMS[0]).image
-      if (this.state.settings.masterControl) return ACTIVE_IMAGE
+      if (now < this.state.revealUntil) return (this.state.model.forms[this.state.activeFormIndex] || this.state.model.forms[0]).image
+      if (this.state.settings.masterControl) return this.state.model.active
       const left = this.state.endAt - now
-      const blink = left < this.state.settings.warningMs && Math.floor(left / BLINK_MS) % 2 === 0
-      return blink ? RECHARGE_IMAGE : ACTIVE_IMAGE
+      const blink = this.state.model.warns && left < this.state.settings.warningMs && Math.floor(left / BLINK_MS) % 2 === 0
+      return blink ? this.state.model.recharge : this.state.model.active
     }
+    if (this.state.phase === 'recalibrate') return this.recalibrationImage()
     if (this.state.phase === 'unlock') {
-      return FORMS[(this.state.selectedIndex + this.state.unlockStep) % FORMS.length].image
+      return this.state.model.forms[(this.state.selectedIndex + this.state.unlockStep) % this.state.model.forms.length].image
     }
-    return (FORMS[this.state.selectedIndex] || FORMS[0]).image
+    return (this.state.model.forms[this.state.selectedIndex] || this.state.model.forms[0]).image
   },
 
   // Atualiza o mostrador conforme a fase; só troca a imagem quando ela muda.
@@ -278,7 +289,7 @@ Page({
     this.state.face.setProperty(hmUI.prop.SRC, image)
   },
 
-  // Transição ampulheta <-> losango. O quadro sai do relógio, então a duração
+  // Transição entre a ampulheta e o mostrador aberto. O quadro sai do relógio, então a duração
   // é a mesma ainda que o aparelho pule quadros.
   playMorph(opening) {
     this.stopMorph()
@@ -300,9 +311,10 @@ Page({
     const { opening, startedAt } = this.state.morph
     const t = Math.min(1, Math.max(0, (Date.now() - startedAt) / MORPH_MS))
     const eased = t * t * (3 - 2 * t)
-    const last = MORPH_IMAGES.length - 1
+    const images = this.state.model.morph
+    const last = images.length - 1
     const frame = Math.round(eased * last)
-    return MORPH_IMAGES[opening ? frame : last - frame]
+    return images[opening ? frame : last - frame]
   },
 
   // Clarão que cobre a tela e some aos poucos.
@@ -364,19 +376,19 @@ Page({
     this.stopHold()
     if (this.state.phase !== 'select') return
 
-    this.state.codeProgress = nextStep(this.state.codeProgress, direction)
+    this.state.typed = typeStep(this.state.typed, direction)
     if (direction === 'left' || direction === 'right') {
       this.move(direction === 'left' ? 1 : -1)
       return
     }
     this.state.endAt = now + this.state.settings.selectMs
-    if (this.state.codeProgress > 0) tick()
+    if (isOnTrack(this.state.typed)) tick()
   },
 
   move(step) {
     this.stopMorph()
     this.state.endAt = Date.now() + this.state.settings.selectMs
-    const total = FORMS.length
+    const total = this.state.model.forms.length
     do {
       this.state.selectedIndex = (this.state.selectedIndex + step + total) % total
     } while (!this.isEnabled(this.state.selectedIndex))
@@ -388,7 +400,7 @@ Page({
   onTap() {
     const now = Date.now()
 
-    if (this.state.phase === 'unlock') return
+    if (this.state.phase === 'unlock' || this.state.phase === 'recalibrate') return
 
     if (this.state.phase === 'standby') {
       this.openSelection()
@@ -413,7 +425,12 @@ Page({
     // Um toque duplo no standby só abre a escolha, sem transformar por acidente.
     if (now - this.state.lastTap <= DOUBLE_TAP_MS) return
 
-    if (isComplete(this.state.codeProgress)) {
+    const code = findCode(this.state.typed)
+    if (code === 'recalibrate') {
+      this.startRecalibration()
+      return
+    }
+    if (code === 'masterControl') {
       if (this.state.settings.masterControl) this.disableMasterControl()
       else this.startUnlock()
       return
@@ -426,14 +443,14 @@ Page({
   startUnlock() {
     this.stopMorph()
     this.state.phase = 'unlock'
-    this.state.codeProgress = 0
+    this.state.typed = []
     this.state.unlockStep = 0
-    this.state.endAt = Date.now() + FORMS.length * this.state.settings.paradeMs
-    keepScreenOn(FORMS.length * this.state.settings.paradeMs + this.state.settings.selectMs)
+    this.state.endAt = Date.now() + this.state.model.forms.length * this.state.settings.paradeMs
+    keepScreenOn(this.state.model.forms.length * this.state.settings.paradeMs + this.state.settings.selectMs)
     this.render()
     this.playFlash(GREEN, 180)
     click()
-    this.startTimer(UNLOCK_TICK_MS)
+    this.startTimer(FAST_TICK_MS)
     logger.log('código aceito; liberando controle mestre')
   },
 
@@ -442,7 +459,7 @@ Page({
       this.finishUnlock()
       return
     }
-    const step = FORMS.length - Math.ceil(left / this.state.settings.paradeMs)
+    const step = this.state.model.forms.length - Math.ceil(left / this.state.settings.paradeMs)
     if (step === this.state.unlockStep) return
     this.state.unlockStep = step
     this.render()
@@ -466,12 +483,75 @@ Page({
     logger.log('controle mestre desligado')
   },
 
+  // O interior fica azul, pulsando, e depois o mostrador toma a forma do outro modelo.
+  startRecalibration() {
+    const total = BLUE_MS + RESHAPE_MS + SETTLE_MS
+    this.stopMorph()
+    this.state.phase = 'recalibrate'
+    this.state.typed = []
+    this.state.recalibrationStep = 0
+    this.state.endAt = Date.now() + total
+    keepScreenOn(total + this.state.settings.selectMs)
+    this.render()
+    this.playFlash(BLUE)
+    transform()
+    this.startTimer(FAST_TICK_MS)
+    logger.log('código aceito; recalibrando')
+  },
+
+  recalibrationImage() {
+    const elapsed = BLUE_MS + RESHAPE_MS + SETTLE_MS - (this.state.endAt - Date.now())
+    const t = Math.min(1, Math.max(0, (elapsed - BLUE_MS) / RESHAPE_MS))
+    const last = RECALIBRATION_IMAGES.length - 1
+    const frame = Math.round(t * t * (3 - 2 * t) * last)
+    return RECALIBRATION_IMAGES[this.state.settings.model === 'prototype' ? frame : last - frame]
+  },
+
+  updateRecalibration(left) {
+    if (left <= 0) {
+      this.finishRecalibration()
+      return
+    }
+    this.render()
+
+    // Um pulso a cada BLUE_PULSE_MS enquanto está parado em azul; o último passo é a mudança de forma.
+    const elapsed = BLUE_MS + RESHAPE_MS + SETTLE_MS - left
+    const reshaping = elapsed >= BLUE_MS
+    const step = Math.floor(Math.min(elapsed, BLUE_MS) / BLUE_PULSE_MS) + (reshaping ? 1 : 0)
+    if (step === this.state.recalibrationStep) return
+    this.state.recalibrationStep = step
+    if (reshaping) {
+      transform()
+    } else {
+      this.playFlash(BLUE, 130)
+      tick()
+    }
+  },
+
+  finishRecalibration() {
+    clearInterval(this.state.interval)
+    this.state.interval = null
+    this.state.settings.model = this.state.settings.model === 'prototype' ? 'recalibrated' : 'prototype'
+    saveSettings(this.state.settings)
+    this.state.model = MODELS[this.state.settings.model]
+    this.state.background.setProperty(hmUI.prop.COLOR, this.state.model.background)
+    this.state.phase = 'standby'
+    this.state.endAt = 0
+    this.state.lastTap = 0
+    this.render()
+    this.playFlash(GREEN)
+    releaseScreen()
+    this.persistSession()
+    alarm()
+    logger.log(`modelo atual: ${this.state.settings.model}`)
+  },
+
   returnToSelection() {
     const now = Date.now()
     this.state.phase = 'select'
     this.state.endAt = now + this.state.settings.selectMs
     this.state.lastTap = now // um toque logo em seguida não transforma por acidente
-    this.state.codeProgress = 0
+    this.state.typed = []
     this.render()
     releaseScreen()
     this.persistSession()
@@ -480,20 +560,33 @@ Page({
 
   openSelection() {
     const now = Date.now()
-    // Ao voltar das configurações, o sistema pode manter esta página em vez de recriá-la.
-    this.applySettings()
-    this.listenGestures()
+    if (this.state.settingsOpened) {
+      // Ao voltar das configurações, o sistema pode manter esta página em vez de recriá-la.
+      this.state.settingsOpened = false
+      this.applySettings()
+      this.listenGestures()
+    }
     while (!this.isEnabled(this.state.selectedIndex)) {
-      this.state.selectedIndex = (this.state.selectedIndex + 1) % FORMS.length
+      this.state.selectedIndex = (this.state.selectedIndex + 1) % this.state.model.forms.length
     }
     this.state.phase = 'select'
     this.state.endAt = now + this.state.settings.selectMs
     this.state.lastTap = now
-    this.state.codeProgress = 0
+    this.state.typed = []
     this.playMorph(true)
     click()
     this.startTimer()
     logger.log('escolha do alien aberta')
+  },
+
+  // Volta ao standby depois da transformação ou da recarga.
+  showStandby() {
+    if (this.state.model.morphBack) {
+      this.playMorph(false)
+      return
+    }
+    this.stopMorph()
+    this.render()
   },
 
   closeSelection() {
@@ -511,10 +604,11 @@ Page({
     let glitch = false
 
     // Modo Protótipo: chance (25% por padrão) de o Omnitrix escolher outro alien.
-    const alternatives = FORMS.map((_, index) => index).filter(
+    const alternatives = this.state.model.forms.map((_, index) => index).filter(
       (index) => index !== activeIndex && this.isEnabled(index)
     )
-    const chance = this.state.settings.masterControl ? 0 : this.state.settings.glitchPct / 100
+    const canGlitch = this.state.model.glitches && !this.state.settings.masterControl
+    const chance = canGlitch ? this.state.settings.glitchPct / 100 : 0
     if (alternatives.length > 0 && Math.random() < chance) {
       activeIndex = alternatives[Math.floor(Math.random() * alternatives.length)]
       glitch = true
@@ -534,7 +628,7 @@ Page({
 
     transform()
     this.startTimer()
-    logger.log(`transformação iniciada: ${FORMS[activeIndex].name}${glitch ? ' (falha do protótipo)' : ''}`)
+    logger.log(`transformação iniciada: ${this.state.model.forms[activeIndex].name}${glitch ? ' (falha do protótipo)' : ''}`)
   },
 
   startTimer(everyMs = 200) {
@@ -550,11 +644,16 @@ Page({
       return
     }
 
+    if (this.state.phase === 'recalibrate') {
+      this.updateRecalibration(left)
+      return
+    }
+
     this.render()
 
     if (this.state.phase === 'active' && this.state.whitePending && Date.now() >= this.state.revealUntil) {
       this.state.whitePending = false
-      this.playFlash(WHITE)
+      this.playFlash(this.state.model.revealColor)
     }
 
     if (this.state.phase === 'active' && this.state.settings.masterControl) {
@@ -605,7 +704,7 @@ Page({
     this.state.phase = 'standby'
     this.state.endAt = 0
     this.state.lastTap = 0
-    this.playMorph(false)
+    this.showStandby()
     this.playFlash(GREEN, 160)
     this.persistSession()
     logger.log('recarga concluída')
@@ -626,7 +725,7 @@ Page({
     this.state.phase = 'standby'
     this.state.endAt = 0
     this.state.lastTap = 0
-    this.playMorph(false)
+    this.showStandby()
     this.playFlash(GREEN, 120)
     releaseScreen()
     this.persistSession()
@@ -640,7 +739,6 @@ Page({
     if (this.state.flashTimer) clearInterval(this.state.flashTimer)
     this.stopMorph()
     releaseScreen()
-    this.persistSession()
     offGesture()
   }
 })

@@ -1,6 +1,6 @@
 {
   "name": "omniwatch-bip6",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Port da experiência web do Omnitrix para Amazfit Bip 6 (Zepp OS)",
   "main": "app.js",

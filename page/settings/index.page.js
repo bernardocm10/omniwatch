@@ -1,5 +1,5 @@
 import * as hmUI from '@zos/ui'
-import { FORMS } from '../../config/forms'
+import { MODELS } from '../../config/models'
 import { OPTIONS } from '../../config/settings'
 import { defaultSettings, loadSettings, saveSettings } from '../../utils/settings'
 import { tick, setVibration } from '../../utils/feedback'
@@ -7,8 +7,7 @@ import { getLogger, safeBuild } from '../../utils/log'
 
 const logger = getLogger('settings')
 
-// Mesma linguagem do mostrador: carcaça cinza, preto nas bordas e verde no que está ativo.
-const GREY = 0x676465
+// Mesma linguagem do mostrador: preto nas faixas, verde no que está ativo e a cor do modelo ao fundo.
 const BLACK = 0x000000
 const WHITE = 0xffffff
 const GREEN = 0x4aee27
@@ -19,7 +18,7 @@ const ROW = { x: 12, w: 366, h: 88, gap: 6 } // w e h iguais aos de row_touch.pn
 const PAD = 16
 const PIP = { w: 16, h: 22, step: 19 }
 
-// Os losangos dos aliens se encaixam em fileiras alternadas de 3 e 2.
+// Os aliens se encaixam em fileiras alternadas de 3 e 2: losangos no Protótipo, círculos no Recalibrado.
 const TILE = { w: 118, h: 163 }
 const CELL = { w: 124, h: 86 } // igual a tile_touch.png; as áreas de toque não se sobrepõem
 const LATTICE_ROWS = [3, 2, 3, 2]
@@ -30,6 +29,7 @@ const ON_OFF = [[true, 'Ligado'], [false, 'Desligado']]
 Page({
   state: {
     settings: null,
+    model: null,
     refreshers: [],
     resetArmed: false
   },
@@ -42,20 +42,23 @@ Page({
   _build() {
     hmUI.setStatusBarVisible(false)
     this.state.settings = loadSettings()
+    const model = MODELS[this.state.settings.model]
+    this.state.model = model
     this.state.refreshers = []
     this.state.resetArmed = false
     setVibration(this.state.settings.vibration)
 
     // O fundo precisa cobrir a página inteira, cuja altura só se sabe no fim.
     const background = hmUI.createWidget(hmUI.widget.FILL_RECT, {
-      x: 0, y: 0, w: SCREEN_W, h: 450, color: GREY
+      x: 0, y: 0, w: SCREEN_W, h: 450, color: model.settingsColor
     })
 
-    this.addImage(174, 22, 42, 58, 'logo')
+    const { image, w, h } = model.logo
+    this.addImage((SCREEN_W - w) / 2, 22, w, h, image)
     this.addText(0, 86, SCREEN_W, 44, 'Configurações', 34, WHITE, hmUI.align.CENTER_H)
     let y = 130
 
-    OPTIONS.forEach((option) => {
+    OPTIONS.filter(({ onlyIf }) => !onlyIf || model[onlyIf]).forEach((option) => {
       if (option.section) y = this.addSection(y, option.section)
       y = this.addChoice(y, option)
     })
@@ -71,7 +74,7 @@ Page({
     y = this.addReset(y + 28)
 
     // A folga evita que o último botão caia nos cantos arredondados da tela.
-    background.setProperty(hmUI.prop.MORE, { x: 0, y: 0, w: SCREEN_W, h: y + 40, color: GREY })
+    background.setProperty(hmUI.prop.MORE, { x: 0, y: 0, w: SCREEN_W, h: y + 40, color: model.settingsColor })
   },
 
   addText(x, y, w, h, text, size, color, align = hmUI.align.LEFT) {
@@ -80,8 +83,8 @@ Page({
     })
   },
 
-  addImage(x, y, w, h, name) {
-    return hmUI.createWidget(hmUI.widget.IMG, { x, y, w, h, src: `${IMAGES}${name}.png` })
+  addImage(x, y, w, h, src) {
+    return hmUI.createWidget(hmUI.widget.IMG, { x, y, w, h, src })
   },
 
   addSection(y, title) {
@@ -127,7 +130,7 @@ Page({
     this.addText(textX, y + 10, ROW.w - 2 * PAD, 30, label, 22, WHITE)
     const value = this.addText(textX, y + 40, pipsX - textX - 4, 38, choices[shown][1], 26, GREEN)
     const pips = choices.map((_, index) =>
-      this.addImage(pipsX + index * PIP.step, y + 49, PIP.w, PIP.h, index === shown ? 'pip_on' : 'pip_off')
+      this.addImage(pipsX + index * PIP.step, y + 49, PIP.w, PIP.h, `${IMAGES}pip_${index === shown ? 'on' : 'off'}.png`)
     )
     this.addTouch(ROW.x, y, ROW.w, ROW.h, 'row_touch', 'row_press', () => this.nextChoice(option))
 
@@ -150,18 +153,19 @@ Page({
         cells.push({ x: left + column * CELL.w, y: y + Math.round((TILE.h - CELL.h) / 2) + row * CELL.h })
       }
     })
-    // Os losangos vizinhos se cruzam; por isso as camadas de toque vêm depois de todos eles.
-    FORMS.forEach((form, index) => this.addTile(form, cells[index]))
-    FORMS.forEach(({ name }, index) => {
+    // As imagens vizinhas se cruzam; por isso as camadas de toque vêm depois de todos eles.
+    this.state.model.forms.forEach((form, index) => this.addTile(form, cells[index]))
+    this.state.model.forms.forEach(({ name }, index) => {
       const { x, y: top } = cells[index]
       this.addTouch(x, top, CELL.w, CELL.h, 'tile_touch', 'tile_touch', () => this.toggleForm(name))
     })
     return y + TILE.h + (LATTICE_ROWS.length - 1) * CELL.h
   },
 
-  // x e y são os da célula de toque; o losango fica centralizado nela e passa da altura.
+  // x e y são os da célula de toque; a imagem fica centralizada nela e passa da altura.
   addTile({ name, image }, { x, y }) {
-    const file = image.replace('forms/', '').replace('.png', '')
+    const file = image.split('/').pop().replace('.png', '')
+    const src = (on) => `${IMAGES}${file}_${on ? 'on' : 'off'}.png`
     const isOn = () => !this.state.settings.disabledForms.includes(name)
     let shown = isOn()
     const tile = this.addImage(
@@ -169,12 +173,12 @@ Page({
       Math.round(y - (TILE.h - CELL.h) / 2),
       TILE.w,
       TILE.h,
-      `${file}_${shown ? 'on' : 'off'}`
+      src(shown)
     )
     this.state.refreshers.push(() => {
       if (isOn() === shown) return
       shown = !shown
-      tile.setProperty(hmUI.prop.SRC, `${IMAGES}${file}_${shown ? 'on' : 'off'}.png`)
+      tile.setProperty(hmUI.prop.SRC, src(shown))
     })
   },
 
@@ -193,23 +197,25 @@ Page({
   },
 
   toggleForm(name) {
-    const disabled = this.state.settings.disabledForms
+    const disabled = this.state.settings.disabledForms // guarda os aliens dos dois modelos
+    const enabledCount = this.state.model.forms.filter((form) => !disabled.includes(form.name)).length
     if (disabled.includes(name)) {
       this.state.settings.disabledForms = disabled.filter((item) => item !== name)
-    } else if (disabled.length < FORMS.length - 1) {
+    } else if (enabledCount > 1) {
       // Pelo menos um alien precisa continuar na escolha.
       this.state.settings.disabledForms = disabled.concat(name)
     }
   },
 
-  // Pede um segundo toque; o controle mestre já liberado não se perde.
+  // Pede um segundo toque; o modelo e o controle mestre já liberado não mudam.
   reset() {
     if (!this.state.resetArmed) {
       this.state.resetArmed = true
       return
     }
     this.state.resetArmed = false
-    this.state.settings = { ...defaultSettings(), masterControl: this.state.settings.masterControl }
+    const { model, masterControl } = this.state.settings
+    this.state.settings = { ...defaultSettings(), model, masterControl }
     logger.log('padrões restaurados')
   }
 })

@@ -1,4 +1,5 @@
 // Ajustes editáveis na tela de configurações. Cada toque passa para a próxima opção de "choices".
+// "onlyIf" cita a característica do modelo (config/models.js) sem a qual o ajuste não tem efeito.
 export const OPTIONS = [
   {
     section: 'Transformação', // começa um grupo na tela
@@ -9,6 +10,7 @@ export const OPTIONS = [
   },
   {
     key: 'glitchPct',
+    onlyIf: 'glitches',
     label: 'Chance de falha',
     initial: 25,
     choices: [[0, 'Sem falha'], [10, '10%'], [25, '25%'], [50, '50%'], [100, 'Sempre']]
@@ -21,6 +23,7 @@ export const OPTIONS = [
   },
   {
     key: 'warningMs',
+    onlyIf: 'warns',
     label: 'Aviso vermelho no fim',
     initial: 10000,
     choices: [[0, 'Desligado'], [5000, '5 s'], [10000, '10 s'], [20000, '20 s']]
@@ -32,7 +35,7 @@ export const OPTIONS = [
     choices: [[1000, '1 s'], [1600, '1,6 s'], [3000, '3 s'], [5000, '5 s']]
   },
   {
-    section: 'Escolha', // começa um grupo na tela
+    section: 'Escolha',
     key: 'selectMs',
     label: 'Tempo para escolher',
     initial: 15000,
@@ -45,7 +48,7 @@ export const OPTIONS = [
     choices: [[500, '0,5 s'], [750, '0,75 s'], [1000, '1 s'], [1500, '1,5 s']]
   },
   {
-    section: 'Tela e vibração', // começa um grupo na tela
+    section: 'Tela e vibração',
     key: 'screenMs',
     label: 'Tela acesa, no máximo',
     initial: 120000,

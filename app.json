@@ -4,10 +4,10 @@
     "appId": 20250,
     "appName": "OmniWatch",
     "appType": "app",
-    "version": { "code": 4, "name": "0.4.0" },
+    "version": { "code": 5, "name": "0.5.0" },
     "icon": "icon.png",
     "vender": "omniwatch",
-    "description": "Omnitrix interativo com mostrador de standby para Amazfit Bip 6"
+    "description": "Omnitrix interativo, nos modelos Protótipo e Recalibrado, para Amazfit Bip 6"
   },
   "permissions": ["device:os.local_storage"],
   "runtime": {
