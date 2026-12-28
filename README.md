@@ -2,6 +2,8 @@
 
 Aplicativo Zepp OS interativo para o Amazfit Bip 6, limitado ao modo Protótipo.
 
+> **Projeto de fã, sem fins comerciais.** Não tem ligação com os detentores dos direitos de Ben 10, nem é patrocinado ou aprovado por eles. Ben 10, Omnitrix, os personagens e as artes pertencem aos respectivos titulares. A origem das imagens está em [ASSET_SOURCES.md](ASSET_SOURCES.md).
+
 ## Mostrador Omnitrix em standby
 
 Ao abrir o app, a primeira tela é o **Omnitrix em standby**: a ampulheta verde sobre fundo cinza liso, sem alien. Um toque abre a escolha, com o losango verde e a silhueta do alien.
