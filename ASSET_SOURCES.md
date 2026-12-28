@@ -73,6 +73,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## Tela de configurações
+
+As imagens em `assets/bip6.s/settings/` são derivadas das artes acima: as do Protótipo por `tools/make_settings_assets.py` e as do Recalibrado por `tools/make_recalibrated_assets.py`.
+
 ## Direitos
 
 As artes e personagens pertencem aos respectivos titulares. Confirme as permissões aplicáveis antes de redistribuir/publicar o aplicativo ou as imagens.
